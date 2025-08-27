@@ -29,6 +29,7 @@ class AudioPlayerScreen extends StatefulWidget {
 }
 
 class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
+  final _videoUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
   bool isPlaying = false;
 
   void _togglePlayPause(bool play) {
@@ -81,10 +82,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                 ],
               ),
             ),
-            
+
             // Main content area (empty space)
             const Expanded(child: SizedBox()),
-            
+
             // Bottom audio player card
             Container(
               margin: const EdgeInsets.all(16),
@@ -94,7 +95,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withAlpha(25),
+                    color: Colors.black.withValues(alpha: 0.1),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -114,7 +115,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  
+
                   // Subtitle
                   const Text(
                     'Big Buck Bunny',
@@ -124,7 +125,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  
+
                   // Status indicator
                   Row(
                     children: [
@@ -147,7 +148,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  
+
                   // Control buttons
                   Row(
                     children: [
@@ -158,7 +159,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             decoration: BoxDecoration(
-                              color: isPlaying ? const Color(0xFF3A3A5C) : Colors.grey[200],
+                              color: isPlaying
+                                  ? const Color(0xFF3A3A5C)
+                                  : Colors.grey[200],
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
@@ -166,14 +169,18 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                               children: [
                                 Icon(
                                   Icons.play_arrow,
-                                  color: isPlaying ? Colors.white : Colors.grey[600],
+                                  color: isPlaying
+                                      ? Colors.white
+                                      : Colors.grey[600],
                                   size: 20,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
                                   'Play',
                                   style: TextStyle(
-                                    color: isPlaying ? Colors.white : Colors.grey[600],
+                                    color: isPlaying
+                                        ? Colors.white
+                                        : Colors.grey[600],
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -183,7 +190,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      
+
                       // Pause button
                       Expanded(
                         child: GestureDetector(
@@ -191,7 +198,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             decoration: BoxDecoration(
-                              color: !isPlaying ? const Color(0xFF3A3A5C) : Colors.grey[200],
+                              color: !isPlaying
+                                  ? const Color(0xFF3A3A5C)
+                                  : Colors.grey[200],
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
@@ -199,14 +208,18 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                               children: [
                                 Icon(
                                   Icons.pause,
-                                  color: !isPlaying ? Colors.white : Colors.grey[600],
+                                  color: !isPlaying
+                                      ? Colors.white
+                                      : Colors.grey[600],
                                   size: 20,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
                                   'Pause',
                                   style: TextStyle(
-                                    color: !isPlaying ? Colors.white : Colors.grey[600],
+                                    color: !isPlaying
+                                        ? Colors.white
+                                        : Colors.grey[600],
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -220,7 +233,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                 ],
               ),
             ),
-            
+
             // Bottom indicator
             Container(
               margin: const EdgeInsets.only(bottom: 16),
