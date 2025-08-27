@@ -118,6 +118,7 @@ class MainActivity: FlutterActivity() {
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
+            mediaPlayerService?.stopPlayback()
         }
     }
 }

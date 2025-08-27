@@ -96,47 +96,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
       backgroundColor: const Color(0xFFF5F5F5),
       body: SafeArea(
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Status bar area
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    '7:09',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Container(
-                        width: 18,
-                        height: 18,
-                        decoration: const BoxDecoration(
-                          color: Colors.black,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      const Icon(Icons.signal_cellular_4_bar, size: 16),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.wifi, size: 16),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.battery_full, size: 16),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // Main content area (empty space)
-            const Expanded(child: SizedBox()),
 
             // Bottom audio player card
             Container(
@@ -303,17 +264,6 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                     ],
                   ),
                 ],
-              ),
-            ),
-
-            // Bottom indicator
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              width: 134,
-              height: 5,
-              decoration: BoxDecoration(
-                color: Colors.black,
-                borderRadius: BorderRadius.circular(2.5),
               ),
             ),
           ],
