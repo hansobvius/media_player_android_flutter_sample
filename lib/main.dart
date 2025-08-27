@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 void main() {
   runApp(const MyApp());
@@ -29,13 +30,64 @@ class AudioPlayerScreen extends StatefulWidget {
 }
 
 class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
-  final _videoUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  static const _platform = MethodChannel('com.tcaiado.media_flutter_native_sample/media_player');
+  static const _videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
   bool isPlaying = false;
+  bool isLoading = false;
 
-  void _togglePlayPause(bool play) {
+  @override
+  void initState() {
+    super.initState();
+    _checkPlayingStatus();
+  }
+
+  Future<void> _playAudio() async {
     setState(() {
-      isPlaying = play;
+      isLoading = true;
     });
+    
+    try {
+      await _platform.invokeMethod('playAudio', {'url': _videoUrl});
+      setState(() {
+        isPlaying = true;
+        isLoading = false;
+      });
+    } on PlatformException catch (e) {
+      debugPrint("Failed to play audio: '${e.message}'");
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _pauseAudio() async {
+    setState(() {
+      isLoading = true;
+    });
+    
+    try {
+      await _platform.invokeMethod('pauseAudio');
+      setState(() {
+        isPlaying = false;
+        isLoading = false;
+      });
+    } on PlatformException catch (e) {
+      debugPrint("Failed to pause audio: '${e.message}'");
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _checkPlayingStatus() async {
+    try {
+      final bool playing = await _platform.invokeMethod('isPlaying');
+      setState(() {
+        isPlaying = playing;
+      });
+    } on PlatformException catch (e) {
+      debugPrint("Failed to get playing status: '${e.message}'");
+    }
   }
 
   @override
@@ -155,7 +207,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                       // Play button
                       Expanded(
                         child: GestureDetector(
-                          onTap: () => _togglePlayPause(true),
+                          onTap: isLoading ? null : _playAudio,
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             decoration: BoxDecoration(
@@ -167,13 +219,23 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(
-                                  Icons.play_arrow,
-                                  color: isPlaying
-                                      ? Colors.white
-                                      : Colors.grey[600],
-                                  size: 20,
-                                ),
+                                if (isLoading && !isPlaying)
+                                  const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                    ),
+                                  )
+                                else
+                                  Icon(
+                                    Icons.play_arrow,
+                                    color: isPlaying
+                                        ? Colors.white
+                                        : Colors.grey[600],
+                                    size: 20,
+                                  ),
                                 const SizedBox(width: 8),
                                 Text(
                                   'Play',
@@ -194,7 +256,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                       // Pause button
                       Expanded(
                         child: GestureDetector(
-                          onTap: () => _togglePlayPause(false),
+                          onTap: isLoading ? null : _pauseAudio,
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             decoration: BoxDecoration(
@@ -206,13 +268,23 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(
-                                  Icons.pause,
-                                  color: !isPlaying
-                                      ? Colors.white
-                                      : Colors.grey[600],
-                                  size: 20,
-                                ),
+                                if (isLoading && isPlaying)
+                                  const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                    ),
+                                  )
+                                else
+                                  Icon(
+                                    Icons.pause,
+                                    color: !isPlaying
+                                        ? Colors.white
+                                        : Colors.grey[600],
+                                    size: 20,
+                                  ),
                                 const SizedBox(width: 8),
                                 Text(
                                   'Pause',

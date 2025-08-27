@@ -1,4 +1,4 @@
-package com.tcaiado.video_audio_sample
+package com.tcaiado.media_flutter_native_sample
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -18,8 +18,9 @@ class MediaPlayerService : Service() {
     private val binder = LocalBinder()
     private val notificationId = 1
     private val channelId = "MediaPlayerChannel"
+    private var isMediaPlayerPrepared = false
     
-    private val audioUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+    private var audioUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
     
     inner class LocalBinder : Binder() {
         fun getService(): MediaPlayerService = this@MediaPlayerService
@@ -52,38 +53,86 @@ class MediaPlayerService : Service() {
     
     private fun initializeMediaPlayer() {
         try {
+            isMediaPlayerPrepared = false
+            mediaPlayer?.release()
             mediaPlayer = MediaPlayer().apply {
                 setDataSource(audioUrl)
-                prepareAsync()
                 setOnPreparedListener {
                     // Media is ready to play
+                    isMediaPlayerPrepared = true
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer prepared successfully")
                 }
                 setOnErrorListener { _, what, extra ->
                     // Handle error
+                    isMediaPlayerPrepared = false
+                    android.util.Log.e("MediaPlayerService", "MediaPlayer error: what=$what, extra=$extra")
                     false
                 }
+                setOnCompletionListener {
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer playback completed")
+                }
+                prepareAsync()
             }
         } catch (e: Exception) {
+            isMediaPlayerPrepared = false
+            android.util.Log.e("MediaPlayerService", "Error initializing MediaPlayer", e)
             e.printStackTrace()
         }
     }
     
-    fun playAudio() {
+    fun setAudioUrl(url: String) {
+        audioUrl = url
+        initializeMediaPlayer()
+    }
+    
+    fun startPlayback() {
         mediaPlayer?.let { player ->
-            if (!player.isPlaying) {
-                player.start()
-                startForeground(notificationId, createNotification("Playing"))
+            try {
+                if (!isMediaPlayerPrepared) {
+                    android.util.Log.w("MediaPlayerService", "MediaPlayer not prepared yet, waiting...")
+                    // Wait a bit and try again
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        startPlayback()
+                    }, 500)
+                    return
+                }
+                
+                if (!player.isPlaying) {
+                    android.util.Log.d("MediaPlayerService", "Starting playback")
+                    player.start()
+                    startForeground(notificationId, createNotification("Playing"))
+                    android.util.Log.d("MediaPlayerService", "Playback started successfully")
+                } else {
+                    android.util.Log.d("MediaPlayerService", "Already playing")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("MediaPlayerService", "Error starting playback", e)
+                // Try to reinitialize if there's an error
+                initializeMediaPlayer()
             }
+        } ?: run {
+            android.util.Log.e("MediaPlayerService", "MediaPlayer is null")
+            initializeMediaPlayer()
         }
     }
     
-    fun pauseAudio() {
+    fun stopPlayback() {
+        android.util.Log.d("MediaPlayerService", "Stopping playback")
         mediaPlayer?.let { player ->
-            if (player.isPlaying) {
-                player.pause()
-                updateNotification("Paused")
+            try {
+                if (player.isPlaying) {
+                    player.stop()
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer stopped")
+                } else {
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer already stopped")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("MediaPlayerService", "Error stopping playback", e)
             }
         }
+        stopForeground(true) // Remove notification
+        stopSelf() // Stop the service
+        android.util.Log.d("MediaPlayerService", "Service stopped")
     }
     
     fun isPlaying(): Boolean {
@@ -105,12 +154,7 @@ class MediaPlayerService : Service() {
             .setOngoing(true)
             .build()
     }
-    
-    private fun updateNotification(status: String) {
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(notificationId, createNotification(status))
-    }
-    
+
     override fun onDestroy() {
         super.onDestroy()
         mediaPlayer?.let { player ->
