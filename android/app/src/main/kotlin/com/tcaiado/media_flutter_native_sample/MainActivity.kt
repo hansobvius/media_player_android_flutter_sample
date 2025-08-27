@@ -43,7 +43,7 @@ class MainActivity: FlutterActivity() {
         
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
-                "initAudio" -> {
+                INIT_AUDIO -> {
                     val url = call.argument<String>("url")
                     if (url != null) {
                         try {
@@ -58,7 +58,7 @@ class MainActivity: FlutterActivity() {
                         result.error("URL_ERROR", "URL is null", null)
                     }
                 }
-                "playAudio" -> {
+                PLAY_AUDIO -> {
                     val url = call.argument<String>("url")
                     if (url != null) {
                         try {
@@ -87,7 +87,7 @@ class MainActivity: FlutterActivity() {
                         result.error("URL_ERROR", "URL is null", null)
                     }
                 }
-                "pauseAudio" -> {
+                PAUSE_AUDIO -> {
                     try {
                         if (serviceBound) {
                             mediaPlayerService?.stopPlayback()
@@ -98,7 +98,7 @@ class MainActivity: FlutterActivity() {
                         result.error("SERVICE_ERROR", "Failed to stop media player service: ${e.message}", null)
                     }
                 }
-                "isPlaying" -> {
+                IS_PLAYING -> {
                     if (serviceBound) {
                         val isPlaying = mediaPlayerService?.isPlaying() ?: false
                         result.success(isPlaying)
@@ -120,5 +120,12 @@ class MainActivity: FlutterActivity() {
             serviceBound = false
             mediaPlayerService?.stopPlayback()
         }
+    }
+
+    companion object {
+        private const val INIT_AUDIO  : String = "initAudio"
+        private const val PLAY_AUDIO  : String = "playAudio"
+        private const val PAUSE_AUDIO : String = "pauseAudio"
+        private const val IS_PLAYING  : String = "isPlaying"
     }
 }
