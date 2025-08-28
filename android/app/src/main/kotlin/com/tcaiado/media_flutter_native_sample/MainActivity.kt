@@ -43,42 +43,26 @@ class MainActivity: FlutterActivity() {
         
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
-                INIT_AUDIO -> {
-                    val url = call.argument<String>("url")
-                    if (url != null) {
-                        try {
-                            // Just initialize the service without starting playback
-                            val serviceIntent = Intent(this, MediaPlayerService::class.java)
-                            bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("INIT_ERROR", "Failed to initialize media player: ${e.message}", null)
-                        }
-                    } else {
-                        result.error("URL_ERROR", "URL is null", null)
-                    }
-                }
                 PLAY_AUDIO -> {
                     val url = call.argument<String>("url")
                     if (url != null) {
                         try {
-                            // Start the service first
+                            // Always start service first (for background execution)
                             val serviceIntent = Intent(this, MediaPlayerService::class.java)
                             startService(serviceIntent)
                             
-                            // Bind to service first if not already bound
+                            // Then bind for communication
                             if (!serviceBound) {
-                                val bindIntent = Intent(this, MediaPlayerService::class.java)
-                                bindService(bindIntent, serviceConnection, Context.BIND_AUTO_CREATE)
-                                // Store for when service connects
+                                bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
+                                // Store pending action for when service connects
                                 pendingUrl = url
                                 pendingPlay = true
                             } else {
-                                // Already bound, start playback immediately
+                                // Service already bound, play immediately
                                 mediaPlayerService?.setAudioUrl(url)
                                 mediaPlayerService?.startPlayback()
                             }
-                            Log.d("PLAY_AUDIO", url)
+                            Log.d("PLAY_AUDIO", "Playing: $url")
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("SERVICE_ERROR", "Failed to start media player service: ${e.message}", null)
@@ -118,12 +102,11 @@ class MainActivity: FlutterActivity() {
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
-            mediaPlayerService?.stopPlayback()
+            // Service will manage its own lifecycle based on playback state
         }
     }
 
     companion object {
-        private const val INIT_AUDIO  : String = "initAudio"
         private const val PLAY_AUDIO  : String = "playAudio"
         private const val PAUSE_AUDIO : String = "pauseAudio"
         private const val IS_PLAYING  : String = "isPlaying"

@@ -136,8 +136,9 @@ class MediaPlayerService : Service() {
             }
         }
         stopForeground(true) // Remove notification
-        stopSelf() // Stop the service
-        android.util.Log.d("MediaPlayerService", "Service stopped")
+        // Note: Service will be stopped only when all clients unbind
+        // This allows for better lifecycle management
+        android.util.Log.d("MediaPlayerService", "Foreground stopped, service still available for binding")
     }
     
     fun isPlaying(): Boolean {
@@ -160,8 +161,19 @@ class MediaPlayerService : Service() {
             .build()
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        android.util.Log.d("MediaPlayerService", "Client unbound")
+        // If not playing, stop the service when client unbinds
+        if (!isPlaying()) {
+            android.util.Log.d("MediaPlayerService", "Not playing, stopping service")
+            stopSelf()
+        }
+        return false // Don't allow rebinding to the same instance
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        android.util.Log.d("MediaPlayerService", "Service being destroyed")
         mediaPlayer?.let { player ->
             if (player.isPlaying) {
                 player.stop()
