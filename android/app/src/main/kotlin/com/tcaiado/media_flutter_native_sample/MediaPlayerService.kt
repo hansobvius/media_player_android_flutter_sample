@@ -135,7 +135,7 @@ class MediaPlayerService : Service() {
                 android.util.Log.e("MediaPlayerService", "Error stopping playback", e)
             }
         }
-        stopForeground(true) // Remove notification
+        stopForeground(STOP_FOREGROUND_DETACH)
         // Note: Service will be stopped only when all clients unbind
         // This allows for better lifecycle management
         android.util.Log.d("MediaPlayerService", "Foreground stopped, service still available for binding")
