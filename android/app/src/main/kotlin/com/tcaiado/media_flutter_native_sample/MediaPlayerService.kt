@@ -20,7 +20,7 @@ class MediaPlayerService : Service() {
     private val channelId = "MediaPlayerChannel"
     private var isMediaPlayerPrepared = false
     
-    private var audioUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+    private var audioUrl: String? = null
     
     inner class LocalBinder : Binder() {
         fun getService(): MediaPlayerService = this@MediaPlayerService
@@ -33,7 +33,6 @@ class MediaPlayerService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        initializeMediaPlayer()
     }
     
     private fun createNotificationChannel() {
@@ -52,11 +51,17 @@ class MediaPlayerService : Service() {
     }
     
     private fun initializeMediaPlayer() {
+        val url = audioUrl
+        if (url.isNullOrEmpty()) {
+            android.util.Log.w("MediaPlayerService", "Cannot initialize MediaPlayer: URL is null or empty")
+            return
+        }
+        
         try {
             isMediaPlayerPrepared = false
             mediaPlayer?.release()
             mediaPlayer = MediaPlayer().apply {
-                setDataSource(audioUrl)
+                setDataSource(url)
                 setOnPreparedListener {
                     // Media is ready to play
                     isMediaPlayerPrepared = true
