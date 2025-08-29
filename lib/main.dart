@@ -29,40 +29,245 @@ class AudioPlayerScreen extends StatefulWidget {
   State<AudioPlayerScreen> createState() => _AudioPlayerScreenState();
 }
 
-class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
+class _AudioPlayerScreenState extends State<AudioPlayerScreen> with WidgetsBindingObserver {
   static const _platform = MethodChannel('com.tcaiado.media_flutter_native_sample/media_player');
   static const _videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
   bool isPlaying = false;
   bool isLoading = false;
+  bool _wasPlayingBeforeBackground = false;
+  String? _lastError;
 
   @override
   void initState() {
     super.initState();
-    _checkPlayingStatus();
+    WidgetsBinding.instance.addObserver(this);
+    _initializeLifecycleValidation();
+    _restorePersistedState();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    _handleAppLifecycleChange(state);
+  }
+
+  Future<void> _initializeLifecycleValidation() async {
+    try {
+      // Set up platform method call handlers for lifecycle events
+      _platform.setMethodCallHandler(_handleNativeMethodCalls);
+    } catch (e) {
+      debugPrint("Failed to initialize lifecycle validation: $e");
+      _setError("Lifecycle initialization failed: $e");
+    }
+  }
+
+  Future<void> _handleNativeMethodCalls(MethodCall call) async {
+    switch (call.method) {
+      case 'onAudioFocusLost':
+        _handleAudioFocusLost();
+        break;
+      case 'onAudioFocusGained':
+        _handleAudioFocusGained();
+        break;
+      case 'onServiceDisconnected':
+        _handleServiceDisconnected();
+        break;
+      case 'onPlaybackError':
+        final error = call.arguments as String?;
+        _handlePlaybackError(error ?? 'Unknown playback error');
+        break;
+      default:
+        debugPrint('Unknown method call from native: ${call.method}');
+    }
+  }
+
+  void _handleAppLifecycleChange(AppLifecycleState state) {
+    debugPrint('App lifecycle state changed to: $state');
+    
+    switch (state) {
+      case AppLifecycleState.paused:
+        // App is going to background
+        _wasPlayingBeforeBackground = isPlaying;
+        _persistCurrentState(); // Persist state before backgrounding
+        if (isPlaying) {
+          debugPrint('App backgrounded while playing - pausing playback');
+          _pauseAudio();
+        }
+        break;
+      case AppLifecycleState.resumed:
+        // App is coming to foreground
+        _checkPlayingStatus();
+        if (_wasPlayingBeforeBackground && !isPlaying) {
+          debugPrint('App resumed - restoring playback');
+          Future.delayed(const Duration(milliseconds: 500), () {
+            _playAudio();
+          });
+        }
+        _wasPlayingBeforeBackground = false;
+        break;
+      case AppLifecycleState.detached:
+        // App is being terminated
+        if (isPlaying) {
+          _pauseAudio();
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  void _handleAudioFocusLost() {
+    debugPrint('Audio focus lost - pausing playback');
+    if (isPlaying) {
+      _pauseAudio();
+    }
+  }
+
+  void _handleAudioFocusGained() {
+    debugPrint('Audio focus gained');
+    // Don't automatically resume - let user decide
+  }
+
+  void _handleServiceDisconnected() {
+    debugPrint('Media service disconnected');
+    setState(() {
+      isPlaying = false;
+      isLoading = false;
+    });
+    _setError('Media service disconnected');
+  }
+
+  void _handlePlaybackError(String error) {
+    debugPrint('Playback error: $error');
+    setState(() {
+      isPlaying = false;
+      isLoading = false;
+    });
+    _setError('Playback error: $error');
+  }
+
+  void _setError(String error) {
+    setState(() {
+      _lastError = error;
+    });
+    // Clear error after 5 seconds
+    Future.delayed(const Duration(seconds: 5), () {
+      if (mounted) {
+        setState(() {
+          _lastError = null;
+        });
+      }
+    });
+  }
+
+  Future<void> _restorePersistedState() async {
+    try {
+      // Get persisted state from native side
+      final Map<String, dynamic>? state = await _platform.invokeMethod('getPersistedState');
+      
+      if (state != null) {
+        final bool wasPlaying = state['wasPlaying'] as bool? ?? false;
+        final String? url = state['url'] as String?;
+        final int? position = state['position'] as int?;
+        
+        if (wasPlaying && url != null) {
+          debugPrint('Restoring playback state: url=$url, position=$position');
+          // Give the app some time to fully initialize before restoring playback
+          Future.delayed(const Duration(milliseconds: 1000), () async {
+            if (mounted && !isPlaying) {
+              await _playAudio();
+              if (position != null && position > 0) {
+                // Restore playback position
+                await _platform.invokeMethod('seekTo', {'position': position});
+              }
+            }
+          });
+        }
+      }
+      
+      // Always check current status regardless of persistence
+      _checkPlayingStatus();
+    } catch (e) {
+      debugPrint('Failed to restore persisted state: $e');
+      _checkPlayingStatus();
+    }
+  }
+
+  Future<void> _persistCurrentState() async {
+    try {
+      final int currentPosition = await _platform.invokeMethod('currentProgression') ?? 0;
+      
+      await _platform.invokeMethod('persistState', {
+        'wasPlaying': isPlaying,
+        'url': _videoUrl,
+        'position': currentPosition,
+      });
+      
+      debugPrint('Persisted state: playing=$isPlaying, position=$currentPosition');
+    } catch (e) {
+      debugPrint('Failed to persist state: $e');
+    }
   }
 
   Future<void> _playAudio() async {
+    if (isLoading) {
+      debugPrint('Play audio called while already loading');
+      return;
+    }
+
     setState(() {
       isLoading = true;
+      _lastError = null;
     });
     
     try {
+      // Validate service state before attempting to play
+      final bool serviceValid = await _validateServiceState();
+      if (!serviceValid) {
+        throw PlatformException(
+          code: 'SERVICE_INVALID',
+          message: 'Media service is not in a valid state',
+        );
+      }
+
       await _platform.invokeMethod('playAudio', {'url': _videoUrl});
       setState(() {
         isPlaying = true;
         isLoading = false;
       });
+      debugPrint('Audio playback started successfully');
     } on PlatformException catch (e) {
       debugPrint("Failed to play audio: '${e.message}'");
+      _setError("Failed to play audio: ${e.message}");
       setState(() {
         isLoading = false;
+        isPlaying = false;
+      });
+    } catch (e) {
+      debugPrint("Unexpected error during playback: $e");
+      _setError("Unexpected error: $e");
+      setState(() {
+        isLoading = false;
+        isPlaying = false;
       });
     }
   }
 
   Future<void> _pauseAudio() async {
+    if (isLoading) {
+      debugPrint('Pause audio called while already loading');
+      return;
+    }
+
     setState(() {
       isLoading = true;
+      _lastError = null;
     });
     
     try {
@@ -71,11 +276,33 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
         isPlaying = false;
         isLoading = false;
       });
+      debugPrint('Audio playback paused successfully');
     } on PlatformException catch (e) {
       debugPrint("Failed to pause audio: '${e.message}'");
+      _setError("Failed to pause audio: ${e.message}");
       setState(() {
         isLoading = false;
       });
+    } catch (e) {
+      debugPrint("Unexpected error during pause: $e");
+      _setError("Unexpected error: $e");
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<bool> _validateServiceState() async {
+    try {
+      // Check if we can communicate with the service
+      await _platform.invokeMethod('validateServiceState');
+      return true;
+    } on PlatformException catch (e) {
+      debugPrint("Service validation failed: ${e.message}");
+      return false;
+    } catch (e) {
+      debugPrint("Service validation error: $e");
+      return false;
     }
   }
 
@@ -161,6 +388,37 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
+
+                  // Error message display
+                  if (_lastError != null)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            color: Colors.red[700],
+                            size: 16,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _lastError!,
+                              style: TextStyle(
+                                color: Colors.red[700],
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                   // Control buttons
                   Row(
