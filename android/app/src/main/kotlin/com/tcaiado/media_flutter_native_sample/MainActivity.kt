@@ -38,8 +38,27 @@ class MainActivity: FlutterActivity() {
         }
     }
     
+    private fun initializeMediaPlayerService() {
+        try {
+            // Start the service for background execution
+            val serviceIntent = Intent(this, MediaPlayerService::class.java)
+            startService(serviceIntent)
+            
+            // Bind to the service for communication
+            if (!serviceBound) {
+                bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
+            }
+            Log.d("MediaService", "Media player service initialization started")
+        } catch (e: Exception) {
+            Log.e("MediaService", "Failed to initialize media player service: ${e.message}")
+        }
+    }
+    
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        
+        // Initialize media player service early
+        initializeMediaPlayerService()
         
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -47,25 +66,21 @@ class MainActivity: FlutterActivity() {
                     val url = call.argument<String>("url")
                     if (url != null) {
                         try {
-                            // Always start service first (for background execution)
-                            val serviceIntent = Intent(this, MediaPlayerService::class.java)
-                            startService(serviceIntent)
-                            
-                            // Then bind for communication
-                            if (!serviceBound) {
-                                bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
-                                // Store pending action for when service connects
-                                pendingUrl = url
-                                pendingPlay = true
-                            } else {
+                            if (serviceBound) {
                                 // Service already bound, play immediately
                                 mediaPlayerService?.setAudioUrl(url)
                                 mediaPlayerService?.startPlayback()
+                                Log.d("PLAY_AUDIO", "Playing: $url")
+                                result.success(true)
+                            } else {
+                                // Service not yet bound, store pending action
+                                pendingUrl = url
+                                pendingPlay = true
+                                Log.d("PLAY_AUDIO", "Service not ready, queuing play action for: $url")
+                                result.success(true)
                             }
-                            Log.d("PLAY_AUDIO", "Playing: $url")
-                            result.success(true)
                         } catch (e: Exception) {
-                            result.error("SERVICE_ERROR", "Failed to start media player service: ${e.message}", null)
+                            result.error("PLAYBACK_ERROR", "Failed to play audio: ${e.message}", null)
                         }
                     } else {
                         result.error("URL_ERROR", "URL is null", null)
