@@ -90,6 +90,39 @@ class MainActivity: FlutterActivity() {
                         result.success(false) // Service not bound means not playing
                     }
                 }
+                GET_CURRENT_POSITION -> {
+                    if (serviceBound) {
+                        val currentPosition = mediaPlayerService?.getCurrentPosition() ?: 0.0
+                        result.success(currentPosition)
+                    } else {
+                        result.success(0.0) // Service not bound means position is 0
+                    }
+                }
+                GET_DURATION -> {
+                    if (serviceBound) {
+                        val duration = mediaPlayerService?.getDuration() ?: 0.0
+                        result.success(duration)
+                    } else {
+                        result.success(0.0) // Service not bound means no duration
+                    }
+                }
+                SEEK_TO -> {
+                    val position = call.argument<Double>("position")
+                    if (position != null && serviceBound) {
+                        try {
+                            mediaPlayerService?.seekTo(position)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("SEEK_ERROR", "Failed to seek to position: ${e.message}", null)
+                        }
+                    } else {
+                        if (position == null) {
+                            result.error("POSITION_ERROR", "Position parameter is null", null)
+                        } else {
+                            result.error("SERVICE_ERROR", "Service not bound", null)
+                        }
+                    }
+                }
                 else -> {
                     result.notImplemented()
                 }
@@ -110,5 +143,8 @@ class MainActivity: FlutterActivity() {
         private const val PLAY_AUDIO  : String = "playAudio"
         private const val PAUSE_AUDIO : String = "pauseAudio"
         private const val IS_PLAYING  : String = "isPlaying"
+        private const val GET_CURRENT_POSITION : String = "getCurrentPosition"
+        private const val GET_DURATION : String = "getDuration"
+        private const val SEEK_TO : String = "seekTo"
     }
 }

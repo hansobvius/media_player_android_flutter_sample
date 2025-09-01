@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -34,11 +35,23 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
   static const _videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
   bool isPlaying = false;
   bool isLoading = false;
+  
+  // Progress tracking variables
+  double currentPosition = 0.0;
+  double duration = 0.0;
+  bool isUserDragging = false;
+  Timer? _progressTimer;
 
   @override
   void initState() {
     super.initState();
     _checkPlayingStatus();
+  }
+
+  @override
+  void dispose() {
+    _progressTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _playAudio() async {
@@ -48,6 +61,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
     
     try {
       await _platform.invokeMethod('playAudio', {'url': _videoUrl});
+      // Try to get duration multiple times until MediaPlayer is ready
+      await _waitForDuration();
+      _startProgressTimer();
       setState(() {
         isPlaying = true;
         isLoading = false;
@@ -67,6 +83,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
     
     try {
       await _platform.invokeMethod('pauseAudio');
+      _stopProgressTimer();
       setState(() {
         isPlaying = false;
         isLoading = false;
@@ -88,6 +105,86 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
     } on PlatformException catch (e) {
       debugPrint("Failed to get playing status: '${e.message}'");
     }
+  }
+
+  Future<void> _getCurrentPosition() async {
+    if (isUserDragging) return;
+    
+    try {
+      final double position = await _platform.invokeMethod('getCurrentPosition');
+      debugPrint("Flutter: Current position: ${position}s, Duration: ${duration}s");
+      setState(() {
+        currentPosition = position;
+      });
+    } on PlatformException catch (e) {
+      debugPrint("Failed to get current position: '${e.message}'");
+    }
+  }
+
+  Future<void> _getDuration() async {
+    try {
+      final double audioDuration = await _platform.invokeMethod('getDuration');
+      debugPrint("Flutter: Got duration: ${audioDuration}s");
+      setState(() {
+        duration = audioDuration;
+      });
+    } on PlatformException catch (e) {
+      debugPrint("Failed to get duration: '${e.message}'");
+    }
+  }
+
+  Future<void> _waitForDuration() async {
+    int attempts = 0;
+    const maxAttempts = 10;
+    
+    while (attempts < maxAttempts) {
+      await _getDuration();
+      
+      if (duration > 0) {
+        debugPrint("Flutter: Duration obtained successfully: ${duration}s after ${attempts + 1} attempts");
+        return;
+      }
+      
+      attempts++;
+      debugPrint("Flutter: Duration still 0, attempt $attempts/$maxAttempts, waiting...");
+      await Future.delayed(Duration(milliseconds: 500 * attempts)); // Progressive delay
+    }
+    
+    debugPrint("Flutter: Warning - Could not get duration after $maxAttempts attempts");
+  }
+
+  Future<void> _seekTo(double position) async {
+    try {
+      debugPrint("Flutter: Seeking to position: ${position}s");
+      await _platform.invokeMethod('seekTo', {'position': position});
+      setState(() {
+        currentPosition = position;
+      });
+      debugPrint("Flutter: Seek completed to position: ${position}s");
+    } on PlatformException catch (e) {
+      debugPrint("Failed to seek: '${e.message}'");
+    }
+  }
+
+  void _startProgressTimer() {
+    _progressTimer?.cancel();
+    _progressTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
+      if (isPlaying && !isUserDragging) {
+        _getCurrentPosition();
+      }
+    });
+  }
+
+  void _stopProgressTimer() {
+    _progressTimer?.cancel();
+  }
+
+  String _formatDuration(double seconds) {
+    if (seconds.isNaN || seconds.isInfinite) return "0:00";
+    
+    final int minutes = (seconds / 60).floor();
+    final int remainingSeconds = (seconds % 60).floor();
+    return "$minutes:${remainingSeconds.toString().padLeft(2, '0')}";
   }
 
   @override
@@ -137,7 +234,64 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                       color: Colors.grey,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+
+                  // Progress Slider
+                  Column(
+                    children: [
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 3,
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                          activeTrackColor: const Color(0xFF3A3A5C),
+                          inactiveTrackColor: Colors.grey[300],
+                          thumbColor: const Color(0xFF3A3A5C),
+                          overlayColor: const Color(0xFF3A3A5C).withValues(alpha: 0.2),
+                        ),
+                        child: Slider(
+                          value: duration > 0 ? (currentPosition / duration).clamp(0.0, 1.0) : 0.0,
+                          onChanged: (value) {
+                            debugPrint("Flutter: Slider dragging - value: $value, duration: $duration, newPosition: ${value * duration}");
+                            setState(() {
+                              isUserDragging = true;
+                              currentPosition = value * duration;
+                            });
+                          },
+                          onChangeEnd: (value) {
+                            final newPosition = value * duration;
+                            debugPrint("Flutter: Slider drag ended - seeking to: $newPosition");
+                            _seekTo(newPosition);
+                            setState(() {
+                              isUserDragging = false;
+                            });
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // Time labels
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _formatDuration(currentPosition),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
+                          ),
+                          Text(
+                            _formatDuration(duration),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
 
                   // Status indicator
                   Row(

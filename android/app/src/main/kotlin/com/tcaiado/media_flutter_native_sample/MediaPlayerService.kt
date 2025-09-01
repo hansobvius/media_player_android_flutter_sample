@@ -65,7 +65,8 @@ class MediaPlayerService : Service() {
                 setOnPreparedListener {
                     // Media is ready to play
                     isMediaPlayerPrepared = true
-                    android.util.Log.d("MediaPlayerService", "MediaPlayer prepared successfully")
+                    val durationMs = this.duration
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer prepared successfully! Duration: ${durationMs}ms (${durationMs/1000.0}s)")
                 }
                 setOnErrorListener { _, what, extra ->
                     // Handle error
@@ -91,6 +92,8 @@ class MediaPlayerService : Service() {
     }
     
     fun startPlayback() {
+        android.util.Log.d("MediaPlayerService", "startPlayback() called. Prepared: $isMediaPlayerPrepared")
+        
         mediaPlayer?.let { player ->
             try {
                 if (!isMediaPlayerPrepared) {
@@ -103,10 +106,10 @@ class MediaPlayerService : Service() {
                 }
                 
                 if (!player.isPlaying) {
-                    android.util.Log.d("MediaPlayerService", "Starting playback")
+                    android.util.Log.d("MediaPlayerService", "Starting playback. Duration: ${player.duration}ms")
                     player.start()
                     startForeground(notificationId, createNotification("Playing"))
-                    android.util.Log.d("MediaPlayerService", "Playback started successfully")
+                    android.util.Log.d("MediaPlayerService", "Playback started successfully. isPlaying: ${player.isPlaying}")
                 } else {
                     android.util.Log.d("MediaPlayerService", "Already playing")
                 }
@@ -116,7 +119,7 @@ class MediaPlayerService : Service() {
                 initializeMediaPlayer()
             }
         } ?: run {
-            android.util.Log.e("MediaPlayerService", "MediaPlayer is null")
+            android.util.Log.e("MediaPlayerService", "MediaPlayer is null, reinitializing...")
             initializeMediaPlayer()
         }
     }
@@ -126,13 +129,13 @@ class MediaPlayerService : Service() {
         mediaPlayer?.let { player ->
             try {
                 if (player.isPlaying) {
-                    player.stop()
-                    android.util.Log.d("MediaPlayerService", "MediaPlayer stopped")
+                    player.pause() // Use pause instead of stop to maintain state
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer paused")
                 } else {
-                    android.util.Log.d("MediaPlayerService", "MediaPlayer already stopped")
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer already paused")
                 }
             } catch (e: Exception) {
-                android.util.Log.e("MediaPlayerService", "Error stopping playback", e)
+                android.util.Log.e("MediaPlayerService", "Error pausing playback", e)
             }
         }
         stopForeground(STOP_FOREGROUND_DETACH)
@@ -143,6 +146,69 @@ class MediaPlayerService : Service() {
     
     fun isPlaying(): Boolean {
         return mediaPlayer?.isPlaying ?: false
+    }
+    
+    fun getCurrentPosition(): Double {
+        return try {
+            if (!isMediaPlayerPrepared) {
+                android.util.Log.w("MediaPlayerService", "MediaPlayer not prepared, position unavailable")
+                return 0.0
+            }
+            val currentMs = mediaPlayer?.currentPosition ?: 0
+            val positionSeconds = currentMs / 1000.0
+            android.util.Log.v("MediaPlayerService", "Current position: ${positionSeconds}s")
+            positionSeconds
+        } catch (e: Exception) {
+            android.util.Log.e("MediaPlayerService", "Error getting current position", e)
+            0.0
+        }
+    }
+    
+    fun getDuration(): Double {
+        return try {
+            if (!isMediaPlayerPrepared) {
+                android.util.Log.w("MediaPlayerService", "MediaPlayer not prepared yet, duration unavailable")
+                return 0.0
+            }
+            
+            val player = mediaPlayer
+            if (player == null) {
+                android.util.Log.w("MediaPlayerService", "MediaPlayer is null")
+                return 0.0
+            }
+            
+            val durationMs = player.duration
+            if (durationMs <= 0) {
+                android.util.Log.w("MediaPlayerService", "MediaPlayer duration is invalid: ${durationMs}ms")
+                return 0.0
+            }
+            
+            val durationSeconds = durationMs / 1000.0
+            android.util.Log.d("MediaPlayerService", "Duration: ${durationSeconds}s (${durationMs}ms)")
+            durationSeconds
+        } catch (e: Exception) {
+            android.util.Log.e("MediaPlayerService", "Error getting duration", e)
+            0.0
+        }
+    }
+    
+    fun seekTo(positionSeconds: Double) {
+        try {
+            if (!isMediaPlayerPrepared) {
+                android.util.Log.w("MediaPlayerService", "MediaPlayer not prepared, cannot seek")
+                return
+            }
+            
+            // Validate position
+            val duration = getDuration()
+            val clampedPosition = positionSeconds.coerceIn(0.0, duration)
+            
+            val positionMs = (clampedPosition * 1000).toInt() // Convert seconds to milliseconds
+            mediaPlayer?.seekTo(positionMs)
+            android.util.Log.d("MediaPlayerService", "Seeked to position: ${clampedPosition}s (${positionMs}ms)")
+        } catch (e: Exception) {
+            android.util.Log.e("MediaPlayerService", "Error seeking to position: $positionSeconds", e)
+        }
     }
     
     private fun createNotification(status: String): Notification {
