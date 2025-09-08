@@ -76,6 +76,10 @@ class MediaPlayerService : Service() {
                 }
                 setOnCompletionListener {
                     android.util.Log.d("MediaPlayerService", "MediaPlayer playback completed")
+                    // Stop the service when playback completes
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    android.util.Log.d("MediaPlayerService", "Service stopped after playback completion")
                 }
                 prepareAsync()
             }
@@ -129,19 +133,19 @@ class MediaPlayerService : Service() {
         mediaPlayer?.let { player ->
             try {
                 if (player.isPlaying) {
-                    player.pause() // Use pause instead of stop to maintain state
-                    android.util.Log.d("MediaPlayerService", "MediaPlayer paused")
+                    player.stop()
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer stopped")
                 } else {
-                    android.util.Log.d("MediaPlayerService", "MediaPlayer already paused")
+                    android.util.Log.d("MediaPlayerService", "MediaPlayer already stopped")
                 }
             } catch (e: Exception) {
-                android.util.Log.e("MediaPlayerService", "Error pausing playback", e)
+                android.util.Log.e("MediaPlayerService", "Error stopping playback", e)
             }
         }
-        stopForeground(STOP_FOREGROUND_DETACH)
-        // Note: Service will be stopped only when all clients unbind
-        // This allows for better lifecycle management
-        android.util.Log.d("MediaPlayerService", "Foreground stopped, service still available for binding")
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        // Stop the service since playback has been explicitly stopped
+        stopSelf()
+        android.util.Log.d("MediaPlayerService", "Service stopped after stopping playback")
     }
     
     fun isPlaying(): Boolean {
@@ -229,11 +233,9 @@ class MediaPlayerService : Service() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         android.util.Log.d("MediaPlayerService", "Client unbound")
-        // If not playing, stop the service when client unbinds
-        if (!isPlaying()) {
-            android.util.Log.d("MediaPlayerService", "Not playing, stopping service")
-            stopSelf()
-        }
+        // Always stop the service when client unbinds to prevent background playback
+        android.util.Log.d("MediaPlayerService", "Client disconnected, stopping service to prevent background playback")
+        stopSelf()
         return false // Don't allow rebinding to the same instance
     }
 

@@ -150,8 +150,11 @@ class MainActivity: FlutterActivity() {
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
-            // Service will manage its own lifecycle based on playback state
         }
+        // Stop the service when activity is destroyed to prevent background playback
+        val serviceIntent = Intent(this, MediaPlayerService::class.java)
+        stopService(serviceIntent)
+        Log.d("MediaService", "MainActivity destroyed - stopping media service")
     }
 
     companion object {
